@@ -1,0 +1,1990 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SlideForge — Client-Side PPTX to PDF Converter</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- JSZip for reading .pptx zip archives -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- jsPDF for generating multi-page PDF files -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans min-h-screen flex flex-col selection:bg-indigo-500/30 selection:text-indigo-200">
+
+    <!-- Top Navigation Header -->
+    <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-lg shadow-indigo-600/20">
+                    <i data-lucide="file-sliders" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-white leading-none">SlideForge</h1>
+                    <p class="text-xs text-slate-400 mt-0.5">Private Browser PPTX &rarr; PDF</p>
+                </div>
+            </div>
+
+            <div class="flex items-center space-x-3">
+                <span class="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <i data-lucide="shield-check" class="w-3.5 h-3.5 mr-1.5"></i>
+                    100% Local Processing
+                </span>
+                <button id="resetBtn" class="hidden inline-flex items-center px-3 py-2 text-sm font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl transition-colors">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4 mr-1.5"></i>
+                    New File
+                </button>
+                <button id="exportPdfBtn" disabled class="inline-flex items-center px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed rounded-xl shadow-sm transition-all">
+                    <i data-lucide="download" class="w-4 h-4 mr-2"></i>
+                    Export PDF
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col">
+
+        <!-- Status / Notification Banner -->
+        <div id="statusBanner" class="hidden mb-6 p-4 rounded-2xl border flex items-center justify-between transition-all">
+            <div class="flex items-center space-x-3">
+                <div id="statusIconContainer" class="p-2 rounded-xl">
+                    <i id="statusIcon" data-lucide="info" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <p id="statusTitle" class="text-sm font-semibold"></p>
+                    <p id="statusMessage" class="text-xs opacity-90 mt-0.5"></p>
+                </div>
+            </div>
+            <div id="progressWrapper" class="hidden w-32 sm:w-48">
+                <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+                    <div id="progressBar" class="bg-indigo-500 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Upload Dropzone View -->
+        <section id="uploadSection" class="flex-1 flex flex-col items-center justify-center my-auto py-12">
+            <div class="text-center max-w-xl mx-auto mb-8">
+                <h2 class="text-3xl sm:text-4xl font-bold tracking-tight text-white">
+                    Convert PowerPoint to PDF instantly
+                </h2>
+                <p class="mt-3 text-base text-slate-400">
+                    Drop your <code class="px-1.5 py-0.5 bg-slate-800 rounded-md text-indigo-300 font-mono text-sm">.pptx</code> presentation below. Master layouts, theme backgrounds, shapes, tables, images, and text are rendered directly in your browser.
+                </p>
+            </div>
+
+            <!-- Drag and Drop Box -->
+            <div id="dropZone" tabindex="0" role="button" aria-label="Upload PPTX file"
+                 class="w-full max-w-2xl bg-slate-900/70 border-2 border-dashed border-slate-700 hover:border-indigo-500 focus:border-indigo-500 focus:outline-none rounded-3xl p-10 sm:p-14 text-center cursor-pointer transition-all shadow-xl hover:bg-slate-900 group">
+                <input type="file" id="fileInput" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" class="hidden">
+                
+                <div class="w-16 h-16 mx-auto bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 group-hover:scale-105 group-hover:bg-indigo-500/20 rounded-2xl flex items-center justify-center transition-transform mb-5">
+                    <i data-lucide="upload-cloud" class="w-8 h-8"></i>
+                </div>
+                
+                <h3 class="text-lg font-semibold text-white">
+                    Drag &amp; drop your PPTX file here
+                </h3>
+                <p class="text-sm text-slate-400 mt-1">
+                    or <span class="text-indigo-400 font-medium underline underline-offset-2">browse from your computer</span>
+                </p>
+                
+                <div class="mt-6 pt-6 border-t border-slate-800 flex flex-wrap items-center justify-center gap-4 text-xs text-slate-400">
+                    <span class="flex items-center"><i data-lucide="layers" class="w-3.5 h-3.5 mr-1.5 text-indigo-400"></i> Master &amp; Layout Inheritance</span>
+                    <span class="flex items-center"><i data-lucide="image" class="w-3.5 h-3.5 mr-1.5 text-indigo-400"></i> Embedded Media &amp; Tables</span>
+                    <span class="flex items-center"><i data-lucide="type" class="w-3.5 h-3.5 mr-1.5 text-indigo-400"></i> Theme Colors &amp; Auto-Fit Text</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Workspace / Preview Gallery View -->
+        <section id="previewSection" class="hidden flex-col space-y-6">
+            <!-- File Metadata & Controls Bar -->
+            <div class="bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-800 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-center space-x-3.5 min-w-0">
+                    <div class="p-3 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded-xl shrink-0">
+                        <i data-lucide="presentation" class="w-6 h-6"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h2 id="fileNameDisplay" class="text-base font-semibold text-white truncate">Presentation.pptx</h2>
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 mt-1">
+                            <span id="slideCountBadge" class="font-medium text-indigo-300 bg-indigo-500/15 border border-indigo-500/20 px-2 py-0.5 rounded-md">0 Slides</span>
+                            <span id="slideDimensionsDisplay">16:9 Widescreen</span>
+                            <span id="fileSizeDisplay">0 KB</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3">
+                    <!-- PDF Quality Selector -->
+                    <div class="flex items-center space-x-2 bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700">
+                        <label for="qualitySelect" class="text-xs font-medium text-slate-400">Resolution:</label>
+                        <select id="qualitySelect" class="text-xs font-semibold text-white bg-transparent focus:outline-none cursor-pointer">
+                            <option value="1.5" class="bg-slate-900">Standard (1.5x)</option>
+                            <option value="2" selected class="bg-slate-900">High (2x Retina)</option>
+                            <option value="3" class="bg-slate-900">Print (3x Ultra)</option>
+                        </select>
+                    </div>
+
+                    <button id="exportPdfMainBtn" class="inline-flex items-center px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl shadow-lg shadow-indigo-600/20 transition-all">
+                        <i data-lucide="file-down" class="w-4 h-4 mr-2"></i>
+                        Download PDF
+                    </button>
+                </div>
+            </div>
+
+            <!-- Slide Preview Gallery Grid -->
+            <div id="slidesGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Rendered slide cards will be injected here dynamically -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Fullscreen Slide Inspection Modal -->
+    <div id="slideModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 sm:p-8">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-5xl w-full overflow-hidden shadow-2xl flex flex-col">
+            <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <span id="modalSlideTitle" class="text-sm font-semibold text-white">Slide 1</span>
+                    <span id="modalSlideStats" class="text-xs text-slate-400 bg-slate-800 px-2.5 py-0.5 rounded-md"></span>
+                </div>
+                <button id="closeModalBtn" class="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-4 sm:p-6 bg-slate-950 flex items-center justify-center overflow-auto max-h-[82vh]">
+                <img id="modalSlideImage" src="" alt="Slide Preview" class="max-w-full h-auto rounded-lg shadow-2xl border border-slate-800 bg-white">
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800/80 bg-slate-900/50 py-4 mt-auto">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
+            <p>SlideForge Client-Side Converter &bull; Zero server uploads</p>
+            <p>Powered by JSZip, HTML5 Canvas &amp; jsPDF</p>
+        </div>
+    </footer>
+
+    <script>
+        // Initialize Lucide icons
+        lucide.createIcons();
+
+        // Application State
+        const state = {
+            file: null,
+            slides: [], // Array of { index, canvas, widthPx, heightPx, stats }
+            slideWidthPx: 1280,
+            slideHeightPx: 720,
+            isProcessing: false,
+            xmlCache: {},
+            relsCache: {},
+            imageCache: {}
+        };
+
+        // DOM Elements
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const uploadSection = document.getElementById('uploadSection');
+        const previewSection = document.getElementById('previewSection');
+        const slidesGrid = document.getElementById('slidesGrid');
+        const statusBanner = document.getElementById('statusBanner');
+        const statusTitle = document.getElementById('statusTitle');
+        const statusMessage = document.getElementById('statusMessage');
+        const statusIconContainer = document.getElementById('statusIconContainer');
+        const statusIcon = document.getElementById('statusIcon');
+        const progressWrapper = document.getElementById('progressWrapper');
+        const progressBar = document.getElementById('progressBar');
+        const exportPdfBtn = document.getElementById('exportPdfBtn');
+        const exportPdfMainBtn = document.getElementById('exportPdfMainBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const fileNameDisplay = document.getElementById('fileNameDisplay');
+        const slideCountBadge = document.getElementById('slideCountBadge');
+        const slideDimensionsDisplay = document.getElementById('slideDimensionsDisplay');
+        const fileSizeDisplay = document.getElementById('fileSizeDisplay');
+        const qualitySelect = document.getElementById('qualitySelect');
+        const slideModal = document.getElementById('slideModal');
+        const modalSlideTitle = document.getElementById('modalSlideTitle');
+        const modalSlideStats = document.getElementById('modalSlideStats');
+        const modalSlideImage = document.getElementById('modalSlideImage');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+
+        // Constants for OpenXML EMU (English Metric Units) conversion
+        // 1 inch = 914400 EMUs; at 96 DPI, 1 pixel = 9525 EMUs
+        const EMU_PER_PIXEL = 9525;
+
+        // Default Office Theme Color Palette
+        const DEFAULT_THEME_COLORS = {
+            dk1: '#000000',
+            lt1: '#FFFFFF',
+            dk2: '#1F497D',
+            lt2: '#EEECE1',
+            accent1: '#4F81BD',
+            accent2: '#C0504D',
+            accent3: '#9BBB59',
+            accent4: '#8064A2',
+            accent5: '#4BACC6',
+            accent6: '#F79646',
+            hlink: '#0563C1',
+            folHlink: '#954F72',
+            bg1: '#FFFFFF',
+            tx1: '#000000',
+            bg2: '#EEECE1',
+            tx2: '#1F497D'
+        };
+
+        // Common Preset Colors (a:prstClr)
+        const PRESET_COLORS = {
+            black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF',
+            yellow: '#FFFF00', cyan: '#00FFFF', magenta: '#FF00FF', gray: '#808080', grey: '#808080',
+            dkGray: '#A9A9A9', darkGray: '#A9A9A9', ltGray: '#D3D3D3', lightGray: '#D3D3D3',
+            orange: '#FFA500', purple: '#800080', navy: '#000080', teal: '#008080', silver: '#C0C0C0'
+        };
+
+        // --- UI & Notification Helpers ---
+
+        function showStatus(type, title, message, progress = null) {
+            statusBanner.classList.remove(
+                'hidden',
+                'bg-indigo-950/60', 'border-indigo-500/30', 'text-indigo-200',
+                'bg-emerald-950/60', 'border-emerald-500/30', 'text-emerald-200',
+                'bg-rose-950/60', 'border-rose-500/30', 'text-rose-200'
+            );
+
+            statusIconContainer.className = 'p-2 rounded-xl';
+
+            if (type === 'loading') {
+                statusBanner.classList.add('bg-indigo-950/60', 'border-indigo-500/30', 'text-indigo-200');
+                statusIconContainer.classList.add('bg-indigo-500/20', 'text-indigo-400');
+                statusIcon.setAttribute('data-lucide', 'loader-2');
+                statusIcon.classList.add('animate-spin');
+            } else if (type === 'success') {
+                statusBanner.classList.add('bg-emerald-950/60', 'border-emerald-500/30', 'text-emerald-200');
+                statusIconContainer.classList.add('bg-emerald-500/20', 'text-emerald-400');
+                statusIcon.setAttribute('data-lucide', 'check-circle-2');
+                statusIcon.classList.remove('animate-spin');
+            } else if (type === 'error') {
+                statusBanner.classList.add('bg-rose-950/60', 'border-rose-500/30', 'text-rose-200');
+                statusIconContainer.classList.add('bg-rose-500/20', 'text-rose-400');
+                statusIcon.setAttribute('data-lucide', 'alert-circle');
+                statusIcon.classList.remove('animate-spin');
+            }
+
+            statusTitle.textContent = title;
+            statusMessage.textContent = message;
+
+            if (progress !== null) {
+                progressWrapper.classList.remove('hidden');
+                progressBar.style.width = `${Math.min(100, Math.max(0, progress))}%`;
+            } else {
+                progressWrapper.classList.add('hidden');
+            }
+
+            lucide.createIcons();
+        }
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+        }
+
+        function resetApp() {
+            state.file = null;
+            state.slides = [];
+            state.xmlCache = {};
+            state.relsCache = {};
+            state.imageCache = {};
+            slidesGrid.innerHTML = '';
+            fileInput.value = '';
+            uploadSection.classList.remove('hidden');
+            previewSection.classList.add('hidden');
+            statusBanner.classList.add('hidden');
+            resetBtn.classList.add('hidden');
+            exportPdfBtn.disabled = true;
+        }
+
+        // --- Event Listeners ---
+
+        dropZone.addEventListener('click', () => fileInput.click());
+        dropZone.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                fileInput.click();
+            }
+        });
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('border-indigo-500', 'bg-slate-900');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('border-indigo-500', 'bg-slate-900');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('border-indigo-500', 'bg-slate-900');
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                handleFileSelection(e.dataTransfer.files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files.length > 0) {
+                handleFileSelection(e.target.files[0]);
+            }
+        });
+
+        resetBtn.addEventListener('click', resetApp);
+        exportPdfBtn.addEventListener('click', generatePDF);
+        exportPdfMainBtn.addEventListener('click', generatePDF);
+
+        qualitySelect.addEventListener('change', () => {
+            if (state.file) {
+                handleFileSelection(state.file);
+            }
+        });
+
+        closeModalBtn.addEventListener('click', () => slideModal.classList.add('hidden'));
+        slideModal.addEventListener('click', (e) => {
+            if (e.target === slideModal) slideModal.classList.add('hidden');
+        });
+
+        // --- 1. Namespace-Agnostic XML & Path Helpers ---
+
+        function parseXml(xmlString) {
+            const parser = new DOMParser();
+            return parser.parseFromString(xmlString, 'application/xml');
+        }
+
+        /**
+         * Find all descendant elements matching localName regardless of XML namespace prefix.
+         */
+        function getByLocalName(parent, localName) {
+            if (!parent) return [];
+            const all = parent.getElementsByTagName('*');
+            const matches = [];
+            for (let i = 0; i < all.length; i++) {
+                if (all[i].localName === localName) {
+                    matches.push(all[i]);
+                }
+            }
+            return matches;
+        }
+
+        /**
+         * Find first descendant element matching localName regardless of XML namespace prefix.
+         */
+        function getFirstByLocalName(parent, localName) {
+            if (!parent) return null;
+            const all = parent.getElementsByTagName('*');
+            for (let i = 0; i < all.length; i++) {
+                if (all[i].localName === localName) {
+                    return all[i];
+                }
+            }
+            return null;
+        }
+
+        /**
+         * Find direct child elements matching localName regardless of XML namespace prefix.
+         */
+        function getDirectChildrenByLocalName(parent, localName) {
+            if (!parent || !parent.children) return [];
+            const matches = [];
+            for (let i = 0; i < parent.children.length; i++) {
+                if (parent.children[i].localName === localName) {
+                    matches.push(parent.children[i]);
+                }
+            }
+            return matches;
+        }
+
+        function getFirstDirectChildByLocalName(parent, localName) {
+            if (!parent || !parent.children) return null;
+            for (let i = 0; i < parent.children.length; i++) {
+                if (parent.children[i].localName === localName) {
+                    return parent.children[i];
+                }
+            }
+            return null;
+        }
+
+        /**
+         * Read an attribute regardless of namespace prefix (e.g. r:id, r:embed, id, embed).
+         */
+        function getAttr(el, attrLocalName) {
+            if (!el) return null;
+            if (el.hasAttribute(attrLocalName)) return el.getAttribute(attrLocalName);
+            for (let i = 0; i < el.attributes.length; i++) {
+                if (el.attributes[i].localName === attrLocalName) {
+                    return el.attributes[i].value;
+                }
+            }
+            return null;
+        }
+
+        /**
+         * Normalize relative paths inside the ZIP archive (e.g., ../media/image1.png -> ppt/media/image1.png).
+         */
+        function resolveZipPath(baseFile, target) {
+            if (!target) return '';
+            if (target.startsWith('/')) return target.slice(1);
+            const baseParts = baseFile.split('/');
+            baseParts.pop(); // remove current file name
+            const targetParts = target.split('/');
+            for (const part of targetParts) {
+                if (part === '..') {
+                    baseParts.pop();
+                } else if (part !== '.' && part !== '') {
+                    baseParts.push(part);
+                }
+            }
+            return baseParts.join('/');
+        }
+
+        function getZipFileCaseInsensitive(zip, path) {
+            if (!path) return null;
+            if (zip.file(path)) return zip.file(path);
+            const lower = path.toLowerCase();
+            const foundKey = Object.keys(zip.files).find(k => k.toLowerCase() === lower);
+            return foundKey ? zip.file(foundKey) : null;
+        }
+
+        async function getCachedXml(zip, path) {
+            if (!path) return null;
+            if (state.xmlCache[path]) return state.xmlCache[path];
+            const file = getZipFileCaseInsensitive(zip, path);
+            if (!file) return null;
+            const text = await file.async('text');
+            const doc = parseXml(text);
+            state.xmlCache[path] = doc;
+            return doc;
+        }
+
+        async function getCachedRels(zip, partPath) {
+            if (!partPath) return {};
+            if (state.relsCache[partPath]) return state.relsCache[partPath];
+
+            const parts = partPath.split('/');
+            const fileName = parts.pop();
+            const relsPath = parts.length > 0
+                ? `${parts.join('/')}/_rels/${fileName}.rels`
+                : `_rels/${fileName}.rels`;
+
+            const relsDoc = await getCachedXml(zip, relsPath);
+            const relsMap = {};
+
+            if (relsDoc) {
+                const relNodes = getByLocalName(relsDoc, 'Relationship');
+                for (const rel of relNodes) {
+                    const id = getAttr(rel, 'Id');
+                    const target = getAttr(rel, 'Target');
+                    const type = getAttr(rel, 'Type') || '';
+                    const targetMode = getAttr(rel, 'TargetMode') || '';
+                    relsMap[id] = {
+                        id,
+                        target: targetMode === 'External' ? target : resolveZipPath(partPath, target),
+                        type,
+                        targetMode
+                    };
+                }
+            }
+
+            state.relsCache[partPath] = relsMap;
+            return relsMap;
+        }
+
+        async function loadImageFromZip(zip, mediaPath) {
+            if (!mediaPath) return null;
+            if (state.imageCache[mediaPath] !== undefined) return state.imageCache[mediaPath];
+
+            const file = getZipFileCaseInsensitive(zip, mediaPath);
+            if (!file) {
+                state.imageCache[mediaPath] = null;
+                return null;
+            }
+
+            const ext = mediaPath.split('.').pop().toLowerCase();
+            // WMF/EMF vector metafiles aren't natively decoded by <img> in browsers
+            if (ext === 'wmf' || ext === 'emf') {
+                state.imageCache[mediaPath] = 'METAFILE_UNSUPPORTED';
+                return 'METAFILE_UNSUPPORTED';
+            }
+
+            const mimeMap = {
+                png: 'image/png',
+                jpg: 'image/jpeg',
+                jpeg: 'image/jpeg',
+                gif: 'image/gif',
+                svg: 'image/svg+xml',
+                webp: 'image/webp',
+                bmp: 'image/bmp'
+            };
+
+            const arrayBuf = await file.async('arraybuffer');
+            const blob = new Blob([arrayBuf], { type: mimeMap[ext] || 'image/png' });
+            const url = URL.createObjectURL(blob);
+
+            const img = await new Promise((resolve) => {
+                const image = new Image();
+                image.onload = () => {
+                    URL.revokeObjectURL(url);
+                    resolve(image);
+                };
+                image.onerror = () => {
+                    URL.revokeObjectURL(url);
+                    resolve(null);
+                };
+                image.src = url;
+            });
+
+            state.imageCache[mediaPath] = img;
+            return img;
+        }
+
+        // --- 3. Theme Color & Color Transformation Engine ---
+
+        function parseTheme(themeDoc) {
+            const colors = { ...DEFAULT_THEME_COLORS };
+            const fillStyles = [];
+            const bgFillStyles = [];
+
+            if (!themeDoc) return { colors, fillStyles, bgFillStyles };
+
+            const clrScheme = getFirstByLocalName(themeDoc, 'clrScheme');
+            if (clrScheme) {
+                for (const child of Array.from(clrScheme.children)) {
+                    const key = child.localName;
+                    const srgb = getFirstByLocalName(child, 'srgbClr');
+                    const sysClr = getFirstByLocalName(child, 'sysClr');
+                    if (srgb && getAttr(srgb, 'val')) {
+                        colors[key] = '#' + getAttr(srgb, 'val');
+                    } else if (sysClr && getAttr(sysClr, 'lastClr')) {
+                        colors[key] = '#' + getAttr(sysClr, 'lastClr');
+                    } else if (sysClr && getAttr(sysClr, 'val')) {
+                        colors[key] = getAttr(sysClr, 'val') === 'windowText' ? '#000000' : '#FFFFFF';
+                    }
+                }
+            }
+
+            // Default aliases before clrMap override
+            colors.bg1 = colors.lt1;
+            colors.tx1 = colors.dk1;
+            colors.bg2 = colors.lt2;
+            colors.tx2 = colors.dk2;
+
+            // Extract theme formatScheme fill styles for p:bgRef / p:fillRef
+            const fmtScheme = getFirstByLocalName(themeDoc, 'fmtScheme');
+            if (fmtScheme) {
+                const fillStyleLst = getFirstByLocalName(fmtScheme, 'fillStyleLst');
+                if (fillStyleLst) {
+                    fillStyles.push(...Array.from(fillStyleLst.children));
+                }
+                const bgFillStyleLst = getFirstByLocalName(fmtScheme, 'bgFillStyleLst');
+                if (bgFillStyleLst) {
+                    bgFillStyles.push(...Array.from(bgFillStyleLst.children));
+                }
+            }
+
+            return { colors, fillStyles, bgFillStyles };
+        }
+
+        function applyColorMap(baseTheme, masterDoc) {
+            const colors = { ...baseTheme.colors };
+            if (!masterDoc) return { ...baseTheme, colors };
+
+            const clrMap = getFirstByLocalName(masterDoc, 'clrMap');
+            if (clrMap) {
+                const mapKeys = ['bg1', 'tx1', 'bg2', 'tx2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'hlink', 'folHlink'];
+                for (const k of mapKeys) {
+                    const target = getAttr(clrMap, k);
+                    if (target && colors[target]) {
+                        colors[k] = colors[target];
+                    }
+                }
+            }
+            return { ...baseTheme, colors };
+        }
+
+        function parseHexToRgb(hex) {
+            const clean = hex.replace('#', '');
+            if (clean.length === 3) {
+                return {
+                    r: parseInt(clean[0] + clean[0], 16),
+                    g: parseInt(clean[1] + clean[1], 16),
+                    b: parseInt(clean[2] + clean[2], 16)
+                };
+            }
+            return {
+                r: parseInt(clean.slice(0, 2), 16) || 0,
+                g: parseInt(clean.slice(2, 4), 16) || 0,
+                b: parseInt(clean.slice(4, 6), 16) || 0
+            };
+        }
+
+        function applyColorModifiers(hex, colorNode) {
+            if (!hex || !colorNode) return hex;
+            let { r, g, b } = parseHexToRgb(hex);
+            let alpha = 1;
+
+            const tint = getFirstByLocalName(colorNode, 'tint');
+            const shade = getFirstByLocalName(colorNode, 'shade');
+            const lumMod = getFirstByLocalName(colorNode, 'lumMod');
+            const lumOff = getFirstByLocalName(colorNode, 'lumOff');
+            const alphaNode = getFirstByLocalName(colorNode, 'alpha');
+
+            if (tint) {
+                const t = parseInt(getAttr(tint, 'val'), 10) / 100000;
+                r = Math.round(r * t + 255 * (1 - t));
+                g = Math.round(g * t + 255 * (1 - t));
+                b = Math.round(b * t + 255 * (1 - t));
+            }
+            if (shade) {
+                const s = parseInt(getAttr(shade, 'val'), 10) / 100000;
+                r = Math.round(r * s);
+                g = Math.round(g * s);
+                b = Math.round(b * s);
+            }
+            if (lumMod) {
+                const m = parseInt(getAttr(lumMod, 'val'), 10) / 100000;
+                r = Math.min(255, Math.round(r * m));
+                g = Math.min(255, Math.round(g * m));
+                b = Math.min(255, Math.round(b * m));
+            }
+            if (lumOff) {
+                const o = (parseInt(getAttr(lumOff, 'val'), 10) / 100000) * 255;
+                r = Math.min(255, Math.max(0, Math.round(r + o)));
+                g = Math.min(255, Math.max(0, Math.round(g + o)));
+                b = Math.min(255, Math.max(0, Math.round(b + o)));
+            }
+            if (alphaNode) {
+                alpha = parseInt(getAttr(alphaNode, 'val'), 10) / 100000;
+            }
+
+            if (alpha < 1) {
+                return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+            }
+            return `rgb(${r}, ${g}, ${b})`;
+        }
+
+        function resolveColor(parentNode, themeColors, phColorOverride = null) {
+            if (!parentNode) return null;
+
+            const srgb = getFirstByLocalName(parentNode, 'srgbClr');
+            if (srgb && getAttr(srgb, 'val')) {
+                return applyColorModifiers('#' + getAttr(srgb, 'val'), srgb);
+            }
+
+            const schemeClr = getFirstByLocalName(parentNode, 'schemeClr');
+            if (schemeClr && getAttr(schemeClr, 'val')) {
+                const key = getAttr(schemeClr, 'val');
+                const baseHex = (key === 'phClr' && phColorOverride)
+                    ? phColorOverride
+                    : (themeColors[key] || '#1E293B');
+                return applyColorModifiers(baseHex, schemeClr);
+            }
+
+            const sysClr = getFirstByLocalName(parentNode, 'sysClr');
+            if (sysClr) {
+                const lastClr = getAttr(sysClr, 'lastClr');
+                if (lastClr) return applyColorModifiers('#' + lastClr, sysClr);
+                const val = getAttr(sysClr, 'val');
+                return val === 'windowText' ? '#000000' : '#FFFFFF';
+            }
+
+            const prstClr = getFirstByLocalName(parentNode, 'prstClr');
+            if (prstClr && getAttr(prstClr, 'val')) {
+                const preset = PRESET_COLORS[getAttr(prstClr, 'val')] || '#333333';
+                return applyColorModifiers(preset, prstClr);
+            }
+
+            return null;
+        }
+
+        // --- 2. Placeholder & Layout/Master Inheritance Helpers ---
+
+        function getPlaceholderInfo(spNode) {
+            const nvSpPr = getFirstDirectChildByLocalName(spNode, 'nvSpPr') || getFirstByLocalName(spNode, 'nvSpPr');
+            const nvPr = getFirstDirectChildByLocalName(nvSpPr, 'nvPr') || getFirstByLocalName(nvSpPr, 'nvPr');
+            const ph = getFirstDirectChildByLocalName(nvPr, 'ph') || getFirstByLocalName(nvPr, 'ph');
+            if (!ph) return null;
+            return {
+                type: getAttr(ph, 'type') || 'body',
+                idx: getAttr(ph, 'idx') || null
+            };
+        }
+
+        function findMatchingPlaceholder(spTree, phInfo) {
+            if (!spTree || !phInfo) return null;
+            const shapes = getByLocalName(spTree, 'sp');
+
+            // 1. Exact match on both type and idx
+            if (phInfo.idx !== null) {
+                const exact = shapes.find(sp => {
+                    const p = getPlaceholderInfo(sp);
+                    return p && p.type === phInfo.type && p.idx === phInfo.idx;
+                });
+                if (exact) return exact;
+
+                // 2. Match on idx alone
+                const byIdx = shapes.find(sp => {
+                    const p = getPlaceholderInfo(sp);
+                    return p && p.idx === phInfo.idx;
+                });
+                if (byIdx) return byIdx;
+            }
+
+            // 3. Match on type (e.g., ctrTitle -> title, subTitle -> body)
+            const typeCandidates = [phInfo.type];
+            if (phInfo.type === 'ctrTitle') typeCandidates.push('title');
+            if (phInfo.type === 'subTitle') typeCandidates.push('body');
+
+            for (const cand of typeCandidates) {
+                const byType = shapes.find(sp => {
+                    const p = getPlaceholderInfo(sp);
+                    return p && p.type === cand;
+                });
+                if (byType) return byType;
+            }
+
+            return null;
+        }
+
+        function parseRawTransform(xfrmNode) {
+            if (!xfrmNode) return null;
+            const off = getFirstDirectChildByLocalName(xfrmNode, 'off') || getFirstByLocalName(xfrmNode, 'off');
+            const ext = getFirstDirectChildByLocalName(xfrmNode, 'ext') || getFirstByLocalName(xfrmNode, 'ext');
+            if (!off || !ext) return null;
+
+            return {
+                x: parseInt(getAttr(off, 'x') || '0', 10) / EMU_PER_PIXEL,
+                y: parseInt(getAttr(off, 'y') || '0', 10) / EMU_PER_PIXEL,
+                w: parseInt(getAttr(ext, 'cx') || '0', 10) / EMU_PER_PIXEL,
+                h: parseInt(getAttr(ext, 'cy') || '0', 10) / EMU_PER_PIXEL,
+                rot: parseInt(getAttr(xfrmNode, 'rot') || '0', 10) / 60000,
+                flipH: getAttr(xfrmNode, 'flipH') === '1',
+                flipV: getAttr(xfrmNode, 'flipV') === '1'
+            };
+        }
+
+        function resolveShapeBox(spNode, parentOffset, inheritance) {
+            const spPr = getFirstDirectChildByLocalName(spNode, 'spPr');
+            let raw = parseRawTransform(getFirstDirectChildByLocalName(spPr, 'xfrm'));
+
+            // If shape lacks explicit transform, inherit from matching placeholder in Layout or Master
+            if (!raw && inheritance) {
+                const phInfo = getPlaceholderInfo(spNode);
+                if (phInfo) {
+                    const layoutPh = findMatchingPlaceholder(inheritance.layoutSpTree, phInfo);
+                    if (layoutPh) {
+                        const lSpPr = getFirstDirectChildByLocalName(layoutPh, 'spPr');
+                        raw = parseRawTransform(getFirstDirectChildByLocalName(lSpPr, 'xfrm'));
+                    }
+                    if (!raw) {
+                        const masterPh = findMatchingPlaceholder(inheritance.masterSpTree, phInfo);
+                        if (masterPh) {
+                            const mSpPr = getFirstDirectChildByLocalName(masterPh, 'spPr');
+                            raw = parseRawTransform(getFirstDirectChildByLocalName(mSpPr, 'xfrm'));
+                        }
+                    }
+                }
+            }
+
+            if (!raw) return null;
+
+            return {
+                x: raw.x * parentOffset.scaleX + parentOffset.x,
+                y: raw.y * parentOffset.scaleY + parentOffset.y,
+                w: raw.w * parentOffset.scaleX,
+                h: raw.h * parentOffset.scaleY,
+                rot: raw.rot,
+                flipH: raw.flipH,
+                flipV: raw.flipV
+            };
+        }
+
+        function getInheritedTextDefaults(spNode, inheritance) {
+            const defaults = {
+                fontSizePx: 24, // 18pt default
+                color: null,
+                bold: false,
+                align: 'l',
+                anchor: 't',
+                fontFamily: 'Inter, Arial, sans-serif'
+            };
+
+            if (!inheritance) return defaults;
+
+            const phInfo = getPlaceholderInfo(spNode);
+            if (!phInfo) return defaults;
+
+            // Check Master txStyles (titleStyle, bodyStyle, otherStyle)
+            if (inheritance.masterDoc) {
+                const txStyles = getFirstByLocalName(inheritance.masterDoc, 'txStyles');
+                if (txStyles) {
+                    let styleNode = null;
+                    if (phInfo.type === 'title' || phInfo.type === 'ctrTitle') {
+                        styleNode = getFirstByLocalName(txStyles, 'titleStyle');
+                        defaults.fontSizePx = 44;
+                    } else if (phInfo.type === 'body' || phInfo.type === 'subTitle') {
+                        styleNode = getFirstByLocalName(txStyles, 'bodyStyle');
+                        defaults.fontSizePx = phInfo.type === 'subTitle' ? 28 : 24;
+                    } else {
+                        styleNode = getFirstByLocalName(txStyles, 'otherStyle');
+                        defaults.fontSizePx = 18;
+                    }
+
+                    if (styleNode) {
+                        const lvl1pPr = getFirstByLocalName(styleNode, 'lvl1pPr');
+                        if (lvl1pPr) {
+                            if (getAttr(lvl1pPr, 'algn')) defaults.align = getAttr(lvl1pPr, 'algn');
+                            const defRPr = getFirstByLocalName(lvl1pPr, 'defRPr');
+                            if (defRPr) {
+                                if (getAttr(defRPr, 'sz')) {
+                                    defaults.fontSizePx = Math.round((parseInt(getAttr(defRPr, 'sz'), 10) / 100) * 1.333);
+                                }
+                                if (getAttr(defRPr, 'b') === '1') defaults.bold = true;
+                                const fill = getFirstByLocalName(defRPr, 'solidFill');
+                                const col = resolveColor(fill, inheritance.theme.colors);
+                                if (col) defaults.color = col;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Override with Master placeholder & Layout placeholder lstStyle / bodyPr
+            const sources = [
+                findMatchingPlaceholder(inheritance.masterSpTree, phInfo),
+                findMatchingPlaceholder(inheritance.layoutSpTree, phInfo)
+            ];
+
+            for (const srcSp of sources) {
+                if (!srcSp) continue;
+                const txBody = getFirstDirectChildByLocalName(srcSp, 'txBody');
+                if (!txBody) continue;
+
+                const bodyPr = getFirstDirectChildByLocalName(txBody, 'bodyPr');
+                if (bodyPr && getAttr(bodyPr, 'anchor')) {
+                    defaults.anchor = getAttr(bodyPr, 'anchor');
+                }
+
+                const lstStyle = getFirstDirectChildByLocalName(txBody, 'lstStyle');
+                const lvl1pPr = getFirstByLocalName(lstStyle, 'lvl1pPr');
+                if (lvl1pPr) {
+                    if (getAttr(lvl1pPr, 'algn')) defaults.align = getAttr(lvl1pPr, 'algn');
+                    const defRPr = getFirstByLocalName(lvl1pPr, 'defRPr');
+                    if (defRPr) {
+                        if (getAttr(defRPr, 'sz')) {
+                            defaults.fontSizePx = Math.round((parseInt(getAttr(defRPr, 'sz'), 10) / 100) * 1.333);
+                        }
+                        if (getAttr(defRPr, 'b') === '1') defaults.bold = true;
+                        const fill = getFirstByLocalName(defRPr, 'solidFill');
+                        const col = resolveColor(fill, inheritance.theme.colors);
+                        if (col) defaults.color = col;
+                    }
+                }
+            }
+
+            return defaults;
+        }
+
+        // --- Core PPTX Parsing & Rendering Pipeline ---
+
+        async function handleFileSelection(file) {
+            if (!file.name.toLowerCase().endsWith('.pptx')) {
+                showStatus('error', 'Invalid File Format', 'Please upload a valid .pptx PowerPoint file.');
+                return;
+            }
+
+            if (state.isProcessing) return;
+            state.isProcessing = true;
+            state.file = file;
+            state.slides = [];
+            state.xmlCache = {};
+            state.relsCache = {};
+            state.imageCache = {};
+
+            const scaleFactor = parseFloat(qualitySelect.value) || 2;
+
+            try {
+                showStatus('loading', 'Reading PPTX Archive...', `Unpacking ${file.name} locally in browser`, 8);
+
+                const arrayBuffer = await file.arrayBuffer();
+                const zip = await JSZip.loadAsync(arrayBuffer);
+
+                // 1. Parse presentation.xml + presentation.xml.rels
+                const presDoc = await getCachedXml(zip, 'ppt/presentation.xml');
+                const presRels = await getCachedRels(zip, 'ppt/presentation.xml');
+
+                if (!presDoc) {
+                    throw new Error('Invalid PPTX structure: ppt/presentation.xml not found.');
+                }
+
+                // Slide Dimensions (p:sldSz)
+                const sldSz = getFirstByLocalName(presDoc, 'sldSz');
+                const cx = sldSz ? parseInt(getAttr(sldSz, 'cx'), 10) : 12192000;
+                const cy = sldSz ? parseInt(getAttr(sldSz, 'cy'), 10) : 6858000;
+
+                const baseWidth = Math.max(320, Math.round(cx / EMU_PER_PIXEL));
+                const baseHeight = Math.max(180, Math.round(cy / EMU_PER_PIXEL));
+                state.slideWidthPx = baseWidth;
+                state.slideHeightPx = baseHeight;
+
+                // Default fallback theme
+                let defaultTheme = { colors: { ...DEFAULT_THEME_COLORS }, fillStyles: [], bgFillStyles: [] };
+                const themeFiles = Object.keys(zip.files).filter(p => /^ppt\/theme\/theme\d+\.xml$/i.test(p)).sort();
+                if (themeFiles.length > 0) {
+                    const themeDoc = await getCachedXml(zip, themeFiles[0]);
+                    defaultTheme = parseTheme(themeDoc);
+                }
+
+                // Ordered Slide Paths from p:sldIdLst -> p:sldId
+                const sldIds = getByLocalName(presDoc, 'sldId');
+                const slidePaths = [];
+                for (const sldId of sldIds) {
+                    const rId = getAttr(sldId, 'id');
+                    if (rId && presRels[rId]) {
+                        slidePaths.push(presRels[rId].target);
+                    }
+                }
+
+                // Fallback if sldIdLst wasn't resolved via rels
+                if (slidePaths.length === 0) {
+                    const fallbackSlides = Object.keys(zip.files)
+                        .filter(p => /^ppt\/slides\/slide\d+\.xml$/i.test(p))
+                        .sort((a, b) => {
+                            const numA = parseInt(a.match(/(\d+)/)[1], 10);
+                            const numB = parseInt(b.match(/(\d+)/)[1], 10);
+                            return numA - numB;
+                        });
+                    slidePaths.push(...fallbackSlides);
+                }
+
+                if (slidePaths.length === 0) {
+                    throw new Error('No slides found inside this presentation.');
+                }
+
+                // Update UI Metadata
+                fileNameDisplay.textContent = file.name;
+                fileSizeDisplay.textContent = formatBytes(file.size);
+                slideCountBadge.textContent = `${slidePaths.length} Slide${slidePaths.length === 1 ? '' : 's'}`;
+                slideDimensionsDisplay.textContent = `${baseWidth} × ${baseHeight} px`;
+
+                uploadSection.classList.add('hidden');
+                previewSection.classList.remove('hidden');
+                resetBtn.classList.remove('hidden');
+                slidesGrid.innerHTML = '';
+
+                // 2. Render each slide with full Master & Layout inheritance
+                for (let i = 0; i < slidePaths.length; i++) {
+                    const progress = 15 + Math.round(((i + 1) / slidePaths.length) * 80);
+                    showStatus(
+                        'loading',
+                        `Rendering Slide ${i + 1} of ${slidePaths.length}...`,
+                        'Resolving slide masters, layouts, backgrounds, shapes & media',
+                        progress
+                    );
+
+                    const slidePath = slidePaths[i];
+                    const result = await renderSlide(zip, slidePath, i + 1, baseWidth, baseHeight, scaleFactor, defaultTheme);
+
+                    state.slides.push({
+                        index: i + 1,
+                        canvas: result.canvas,
+                        widthPx: baseWidth,
+                        heightPx: baseHeight,
+                        stats: result.stats
+                    });
+
+                    appendSlidePreviewCard(result.canvas, i + 1, result.stats);
+                }
+
+                exportPdfBtn.disabled = false;
+                showStatus(
+                    'success',
+                    'Slides Rendered & Ready!',
+                    `Converted ${slidePaths.length} slide${slidePaths.length === 1 ? '' : 's'} with full layout & theme inheritance.`
+                );
+
+            } catch (err) {
+                console.error('PPTX Parsing Error:', err);
+                showStatus('error', 'Conversion Error', err.message || 'An unexpected error occurred while parsing the PPTX file.');
+            } finally {
+                state.isProcessing = false;
+            }
+        }
+
+        async function renderSlide(zip, slidePath, slideNumber, width, height, scale, defaultTheme) {
+            const stats = { shapes: 0, images: 0, tables: 0, hasCustomBg: false };
+
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(width * scale);
+            canvas.height = Math.round(height * scale);
+
+            const ctx = canvas.getContext('2d');
+            ctx.scale(scale, scale);
+
+            // Base white background
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, width, height);
+
+            const slideDoc = await getCachedXml(zip, slidePath);
+            if (!slideDoc) return { canvas, stats };
+
+            const slideRels = await getCachedRels(zip, slidePath);
+
+            // Resolve SlideLayout -> SlideMaster -> Theme chain
+            let layoutDoc = null;
+            let layoutRels = {};
+            let layoutPath = null;
+            const layoutRel = Object.values(slideRels).find(r => r.type.toLowerCase().includes('slidelayout'));
+            if (layoutRel) {
+                layoutPath = layoutRel.target;
+                layoutDoc = await getCachedXml(zip, layoutPath);
+                layoutRels = await getCachedRels(zip, layoutPath);
+            }
+
+            let masterDoc = null;
+            let masterRels = {};
+            let masterPath = null;
+            const masterRel = Object.values(layoutRels).find(r => r.type.toLowerCase().includes('slidemaster'));
+            if (masterRel) {
+                masterPath = masterRel.target;
+                masterDoc = await getCachedXml(zip, masterPath);
+                masterRels = await getCachedRels(zip, masterPath);
+            }
+
+            let activeTheme = defaultTheme;
+            const themeRel = Object.values(masterRels).find(r => r.type.toLowerCase().includes('theme'));
+            if (themeRel) {
+                const themeDoc = await getCachedXml(zip, themeRel.target);
+                if (themeDoc) activeTheme = parseTheme(themeDoc);
+            }
+            activeTheme = applyColorMap(activeTheme, masterDoc);
+
+            const inheritance = {
+                theme: activeTheme,
+                layoutDoc,
+                layoutRels,
+                layoutSpTree: layoutDoc ? getFirstByLocalName(layoutDoc, 'spTree') : null,
+                masterDoc,
+                masterRels,
+                masterSpTree: masterDoc ? getFirstByLocalName(masterDoc, 'spTree') : null,
+                slideNumber
+            };
+
+            // 1. Background Cascade: Slide -> SlideLayout -> SlideMaster
+            const bgCandidates = [
+                { doc: slideDoc, rels: slideRels },
+                { doc: layoutDoc, rels: layoutRels },
+                { doc: masterDoc, rels: masterRels }
+            ];
+
+            for (const candidate of bgCandidates) {
+                if (!candidate.doc) continue;
+                const bgNode = getFirstByLocalName(candidate.doc, 'bg');
+                if (bgNode) {
+                    const rendered = await renderBackgroundNode(ctx, bgNode, candidate.rels, zip, width, height, activeTheme);
+                    if (rendered) {
+                        stats.hasCustomBg = true;
+                        break;
+                    }
+                }
+            }
+
+            // 2. Render decorative (non-placeholder) shapes from SlideMaster & SlideLayout
+            const sldRoot = getFirstByLocalName(slideDoc, 'sld');
+            const showMasterOnSlide = sldRoot ? getAttr(sldRoot, 'showMasterSp') !== '0' : true;
+
+            if (showMasterOnSlide) {
+                const layoutRoot = layoutDoc ? getFirstByLocalName(layoutDoc, 'sldLayout') : null;
+                const showMasterOnLayout = layoutRoot ? getAttr(layoutRoot, 'showMasterSp') !== '0' : true;
+
+                if (showMasterOnLayout && inheritance.masterSpTree) {
+                    await renderShapeTree(
+                        ctx,
+                        inheritance.masterSpTree,
+                        masterRels,
+                        zip,
+                        inheritance,
+                        { x: 0, y: 0, scaleX: 1, scaleY: 1 },
+                        stats,
+                        true // skipPlaceholders = true
+                    );
+                }
+
+                if (inheritance.layoutSpTree) {
+                    await renderShapeTree(
+                        ctx,
+                        inheritance.layoutSpTree,
+                        layoutRels,
+                        zip,
+                        inheritance,
+                        { x: 0, y: 0, scaleX: 1, scaleY: 1 },
+                        stats,
+                        true // skipPlaceholders = true
+                    );
+                }
+            }
+
+            // 3. Render Slide's own Shape Tree
+            const slideSpTree = getFirstByLocalName(slideDoc, 'spTree');
+            if (slideSpTree) {
+                await renderShapeTree(
+                    ctx,
+                    slideSpTree,
+                    slideRels,
+                    zip,
+                    inheritance,
+                    { x: 0, y: 0, scaleX: 1, scaleY: 1 },
+                    stats,
+                    false
+                );
+            }
+
+            return { canvas, stats };
+        }
+
+        async function renderBackgroundNode(ctx, bgNode, relsMap, zip, width, height, theme) {
+            const bgPr = getFirstByLocalName(bgNode, 'bgPr');
+            const bgRef = getFirstByLocalName(bgNode, 'bgRef');
+
+            if (bgPr) {
+                return await applyFillNode(ctx, bgPr, relsMap, zip, width, height, theme, null);
+            } else if (bgRef) {
+                const idx = parseInt(getAttr(bgRef, 'idx') || '0', 10);
+                const phColor = resolveColor(bgRef, theme.colors);
+
+                if (idx >= 1001 && theme.bgFillStyles.length > 0) {
+                    const styleNode = theme.bgFillStyles[idx - 1001];
+                    if (styleNode) {
+                        const wrapper = document.createElementNS('http://schemas.openxmlformats.org/drawingml/2006/main', 'wrapper');
+                        wrapper.appendChild(styleNode.cloneNode(true));
+                        return await applyFillNode(ctx, wrapper, relsMap, zip, width, height, theme, phColor);
+                    }
+                }
+                if (phColor) {
+                    ctx.fillStyle = phColor;
+                    ctx.fillRect(0, 0, width, height);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        async function applyFillNode(ctx, containerNode, relsMap, zip, width, height, theme, phColorOverride) {
+            if (!containerNode) return false;
+
+            // Solid Fill
+            const solidFill = getFirstDirectChildByLocalName(containerNode, 'solidFill') || getFirstByLocalName(containerNode, 'solidFill');
+            if (solidFill) {
+                const color = resolveColor(solidFill, theme.colors, phColorOverride);
+                if (color) {
+                    ctx.fillStyle = color;
+                    ctx.fillRect(0, 0, width, height);
+                    return true;
+                }
+            }
+
+            // Gradient Fill
+            const gradFill = getFirstDirectChildByLocalName(containerNode, 'gradFill') || getFirstByLocalName(containerNode, 'gradFill');
+            if (gradFill) {
+                const gsList = getByLocalName(gradFill, 'gs');
+                if (gsList.length > 0) {
+                    const lin = getFirstByLocalName(gradFill, 'lin');
+                    let x0 = 0, y0 = 0, x1 = 0, y1 = height;
+                    if (lin && getAttr(lin, 'ang')) {
+                        const deg = parseInt(getAttr(lin, 'ang'), 10) / 60000;
+                        const rad = (deg * Math.PI) / 180;
+                        const cx = width / 2;
+                        const cy = height / 2;
+                        const r = Math.hypot(width, height) / 2;
+                        x0 = cx - Math.cos(rad) * r;
+                        y0 = cy - Math.sin(rad) * r;
+                        x1 = cx + Math.cos(rad) * r;
+                        y1 = cy + Math.sin(rad) * r;
+                    }
+                    const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+                    const sortedStops = gsList
+                        .map(gs => ({
+                            pos: Math.min(1, Math.max(0, parseInt(getAttr(gs, 'pos') || '0', 10) / 100000)),
+                            col: resolveColor(gs, theme.colors, phColorOverride) || '#FFFFFF'
+                        }))
+                        .sort((a, b) => a.pos - b.pos);
+
+                    sortedStops.forEach(s => grad.addColorStop(s.pos, s.col));
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(0, 0, width, height);
+                    return true;
+                }
+            }
+
+            // Image Fill (a:blipFill)
+            const blipFill = getFirstDirectChildByLocalName(containerNode, 'blipFill') || getFirstByLocalName(containerNode, 'blipFill');
+            if (blipFill) {
+                const blip = getFirstByLocalName(blipFill, 'blip');
+                const embedId = blip ? getAttr(blip, 'embed') : null;
+                if (embedId && relsMap[embedId]) {
+                    const img = await loadImageFromZip(zip, relsMap[embedId].target);
+                    if (img && img !== 'METAFILE_UNSUPPORTED') {
+                        ctx.drawImage(img, 0, 0, width, height);
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        // --- 4. Recursive Shape Tree, Groups, Pictures & GraphicFrames ---
+
+        async function renderShapeTree(ctx, containerNode, relsMap, zip, inheritance, parentOffset, stats, skipPlaceholders) {
+            if (!containerNode) return;
+
+            for (const node of Array.from(containerNode.children)) {
+                const tag = node.localName;
+
+                if (tag === 'grpSp') {
+                    // Recursive Group Shape (p:grpSp)
+                    const grpSpPr = getFirstDirectChildByLocalName(node, 'grpSpPr');
+                    const xfrm = getFirstDirectChildByLocalName(grpSpPr, 'xfrm');
+                    const rawBox = parseRawTransform(xfrm);
+                    const chOff = getFirstDirectChildByLocalName(xfrm, 'chOff');
+                    const chExt = getFirstDirectChildByLocalName(xfrm, 'chExt');
+
+                    let nextOffset = { ...parentOffset };
+                    ctx.save();
+
+                    if (rawBox) {
+                        const grpX = rawBox.x * parentOffset.scaleX + parentOffset.x;
+                        const grpY = rawBox.y * parentOffset.scaleY + parentOffset.y;
+                        const grpW = rawBox.w * parentOffset.scaleX;
+                        const grpH = rawBox.h * parentOffset.scaleY;
+
+                        if (rawBox.rot) {
+                            ctx.translate(grpX + grpW / 2, grpY + grpH / 2);
+                            ctx.rotate((rawBox.rot * Math.PI) / 180);
+                            ctx.translate(-(grpX + grpW / 2), -(grpY + grpH / 2));
+                        }
+
+                        if (chOff && chExt) {
+                            const chX = parseInt(getAttr(chOff, 'x') || '0', 10) / EMU_PER_PIXEL;
+                            const chY = parseInt(getAttr(chOff, 'y') || '0', 10) / EMU_PER_PIXEL;
+                            const chW = parseInt(getAttr(chExt, 'cx') || '1', 10) / EMU_PER_PIXEL;
+                            const chH = parseInt(getAttr(chExt, 'cy') || '1', 10) / EMU_PER_PIXEL;
+
+                            const scaleX = chW > 0 ? grpW / chW : parentOffset.scaleX;
+                            const scaleY = chH > 0 ? grpH / chH : parentOffset.scaleY;
+
+                            nextOffset = {
+                                x: grpX - chX * scaleX,
+                                y: grpY - chY * scaleY,
+                                scaleX,
+                                scaleY
+                            };
+                        }
+                    }
+
+                    await renderShapeTree(ctx, node, relsMap, zip, inheritance, nextOffset, stats, skipPlaceholders);
+                    ctx.restore();
+
+                } else if (tag === 'sp' || tag === 'cxnSp') {
+                    if (skipPlaceholders && getPlaceholderInfo(node)) {
+                        continue; // Skip master/layout placeholder templates; actual content is on the slide
+                    }
+                    await renderShape(ctx, node, relsMap, zip, inheritance, parentOffset, stats);
+
+                } else if (tag === 'pic') {
+                    if (skipPlaceholders && getPlaceholderInfo(node)) {
+                        continue;
+                    }
+                    await renderPicture(ctx, node, relsMap, zip, parentOffset, stats);
+
+                } else if (tag === 'graphicFrame') {
+                    if (skipPlaceholders && getPlaceholderInfo(node)) {
+                        continue;
+                    }
+                    await renderGraphicFrame(ctx, node, relsMap, zip, inheritance, parentOffset, stats);
+                }
+            }
+        }
+
+        async function renderPicture(ctx, picNode, relsMap, zip, parentOffset, stats) {
+            const spPr = getFirstDirectChildByLocalName(picNode, 'spPr');
+            const xfrm = getFirstDirectChildByLocalName(spPr, 'xfrm');
+            const rawBox = parseRawTransform(xfrm);
+            if (!rawBox || rawBox.w <= 0 || rawBox.h <= 0) return;
+
+            const box = {
+                x: rawBox.x * parentOffset.scaleX + parentOffset.x,
+                y: rawBox.y * parentOffset.scaleY + parentOffset.y,
+                w: rawBox.w * parentOffset.scaleX,
+                h: rawBox.h * parentOffset.scaleY,
+                rot: rawBox.rot,
+                flipH: rawBox.flipH,
+                flipV: rawBox.flipV
+            };
+
+            const blipFill = getFirstDirectChildByLocalName(picNode, 'blipFill') || getFirstByLocalName(picNode, 'blipFill');
+            const blip = getFirstByLocalName(blipFill, 'blip');
+            if (!blip) return;
+
+            const embedId = getAttr(blip, 'embed') || getAttr(blip, 'link');
+            if (!embedId || !relsMap[embedId]) return;
+
+            const mediaPath = relsMap[embedId].target;
+            const img = await loadImageFromZip(zip, mediaPath);
+            if (!img) return;
+
+            stats.images++;
+            ctx.save();
+            ctx.translate(box.x + box.w / 2, box.y + box.h / 2);
+            if (box.rot) ctx.rotate((box.rot * Math.PI) / 180);
+            if (box.flipH || box.flipV) ctx.scale(box.flipH ? -1 : 1, box.flipV ? -1 : 1);
+
+            if (img === 'METAFILE_UNSUPPORTED') {
+                // Clean vector metafile fallback card
+                ctx.fillStyle = '#F1F5F9';
+                ctx.strokeStyle = '#94A3B8';
+                ctx.lineWidth = 1.5;
+                ctx.fillRect(-box.w / 2, -box.h / 2, box.w, box.h);
+                ctx.strokeRect(-box.w / 2, -box.h / 2, box.w, box.h);
+                ctx.fillStyle = '#475569';
+                ctx.font = '12px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(`[Vector Graphic: ${mediaPath.split('/').pop()}]`, 0, 0);
+            } else {
+                // Handle optional srcRect cropping if specified
+                const srcRect = getFirstByLocalName(blipFill, 'srcRect');
+                if (srcRect) {
+                    const l = (parseInt(getAttr(srcRect, 'l') || '0', 10) / 100000) * img.width;
+                    const t = (parseInt(getAttr(srcRect, 't') || '0', 10) / 100000) * img.height;
+                    const r = (parseInt(getAttr(srcRect, 'r') || '0', 10) / 100000) * img.width;
+                    const b = (parseInt(getAttr(srcRect, 'b') || '0', 10) / 100000) * img.height;
+                    const sw = Math.max(1, img.width - l - r);
+                    const sh = Math.max(1, img.height - t - b);
+                    ctx.drawImage(img, l, t, sw, sh, -box.w / 2, -box.h / 2, box.w, box.h);
+                } else {
+                    ctx.drawImage(img, -box.w / 2, -box.h / 2, box.w, box.h);
+                }
+            }
+            ctx.restore();
+        }
+
+        async function renderShape(ctx, spNode, relsMap, zip, inheritance, parentOffset, stats) {
+            const box = resolveShapeBox(spNode, parentOffset, inheritance);
+            if (!box || (box.w <= 0 && box.h <= 0)) return;
+
+            stats.shapes++;
+            const theme = inheritance.theme;
+            const spPr = getFirstDirectChildByLocalName(spNode, 'spPr');
+            const prstGeom = getFirstByLocalName(spPr, 'prstGeom');
+            const geomType = prstGeom ? getAttr(prstGeom, 'prst') : 'rect';
+
+            // Determine Fill
+            let hasFill = false;
+            const noFill = getFirstDirectChildByLocalName(spPr, 'noFill');
+            const solidFill = getFirstDirectChildByLocalName(spPr, 'solidFill');
+            const gradFill = getFirstDirectChildByLocalName(spPr, 'gradFill');
+            const blipFill = getFirstDirectChildByLocalName(spPr, 'blipFill');
+
+            // Determine Stroke / Outline
+            let strokeStyle = null;
+            let lineWidth = 1;
+            const ln = getFirstDirectChildByLocalName(spPr, 'ln');
+            if (ln && !getFirstByLocalName(ln, 'noFill')) {
+                const lnSolid = getFirstByLocalName(ln, 'solidFill');
+                if (lnSolid) {
+                    strokeStyle = resolveColor(lnSolid, theme.colors);
+                }
+                const wAttr = getAttr(ln, 'w');
+                if (wAttr) {
+                    lineWidth = Math.max(1, parseInt(wAttr, 10) / EMU_PER_PIXEL);
+                }
+            }
+
+            // Check p:style fillRef / lnRef fallback if no explicit fill/stroke on spPr
+            const styleNode = getFirstDirectChildByLocalName(spNode, 'style');
+            let styleFillColor = null;
+            if (!noFill && !solidFill && !gradFill && !blipFill && styleNode) {
+                const fillRef = getFirstDirectChildByLocalName(styleNode, 'fillRef');
+                if (fillRef && getAttr(fillRef, 'idx') !== '0') {
+                    styleFillColor = resolveColor(fillRef, theme.colors);
+                }
+            }
+            if (!strokeStyle && ln && !getFirstByLocalName(ln, 'noFill') && styleNode) {
+                const lnRef = getFirstDirectChildByLocalName(styleNode, 'lnRef');
+                if (lnRef && getAttr(lnRef, 'idx') !== '0') {
+                    strokeStyle = resolveColor(lnRef, theme.colors);
+                }
+            }
+
+            ctx.save();
+            ctx.translate(box.x + box.w / 2, box.y + box.h / 2);
+            if (box.rot) ctx.rotate((box.rot * Math.PI) / 180);
+            if (box.flipH || box.flipV) ctx.scale(box.flipH ? -1 : 1, box.flipV ? -1 : 1);
+            ctx.translate(-box.w / 2, -box.h / 2);
+
+            drawGeometryPath(ctx, geomType, box.w, box.h);
+
+            if (!noFill) {
+                if (solidFill || gradFill || blipFill) {
+                    ctx.save();
+                    ctx.clip();
+                    hasFill = await applyFillNode(ctx, spPr, relsMap, zip, box.w, box.h, theme, null);
+                    ctx.restore();
+                } else if (styleFillColor) {
+                    ctx.fillStyle = styleFillColor;
+                    ctx.fill();
+                    hasFill = true;
+                }
+            }
+
+            if (strokeStyle) {
+                ctx.strokeStyle = strokeStyle;
+                ctx.lineWidth = lineWidth;
+                ctx.stroke();
+            }
+
+            // Unflip before drawing text so mirrored shapes don't render backwards text
+            if (box.flipH || box.flipV) {
+                ctx.translate(box.w / 2, box.h / 2);
+                ctx.scale(box.flipH ? -1 : 1, box.flipV ? -1 : 1);
+                ctx.translate(-box.w / 2, -box.h / 2);
+            }
+
+            // Render Text Body (p:txBody)
+            const txBody = getFirstDirectChildByLocalName(spNode, 'txBody');
+            if (txBody) {
+                const textDefaults = getInheritedTextDefaults(spNode, inheritance);
+                renderTextBody(ctx, txBody, box, theme.colors, textDefaults, inheritance.slideNumber);
+            }
+
+            ctx.restore();
+        }
+
+        function drawGeometryPath(ctx, geomType, w, h) {
+            ctx.beginPath();
+            if (geomType === 'ellipse') {
+                ctx.ellipse(w / 2, h / 2, Math.max(0, w / 2), Math.max(0, h / 2), 0, 0, Math.PI * 2);
+            } else if (geomType === 'roundRect') {
+                const radius = Math.min(w, h) * 0.12;
+                if (ctx.roundRect) {
+                    ctx.roundRect(0, 0, w, h, radius);
+                } else {
+                    ctx.rect(0, 0, w, h);
+                }
+            } else if (geomType === 'triangle') {
+                ctx.moveTo(w / 2, 0);
+                ctx.lineTo(w, h);
+                ctx.lineTo(0, h);
+                ctx.closePath();
+            } else if (geomType === 'diamond') {
+                ctx.moveTo(w / 2, 0);
+                ctx.lineTo(w, h / 2);
+                ctx.lineTo(w / 2, h);
+                ctx.lineTo(0, h / 2);
+                ctx.closePath();
+            } else if (geomType === 'rightArrow') {
+                ctx.moveTo(0, h * 0.25);
+                ctx.lineTo(w * 0.65, h * 0.25);
+                ctx.lineTo(w * 0.65, 0);
+                ctx.lineTo(w, h * 0.5);
+                ctx.lineTo(w * 0.65, h);
+                ctx.lineTo(w * 0.65, h * 0.75);
+                ctx.lineTo(0, h * 0.75);
+                ctx.closePath();
+            } else if (geomType === 'line' || geomType === 'straightConnector1') {
+                ctx.moveTo(0, 0);
+                ctx.lineTo(w, h);
+            } else {
+                ctx.rect(0, 0, w, h);
+            }
+        }
+
+        async function renderGraphicFrame(ctx, frameNode, relsMap, zip, inheritance, parentOffset, stats) {
+            const xfrm = getFirstDirectChildByLocalName(frameNode, 'xfrm') || getFirstByLocalName(frameNode, 'xfrm');
+            const rawBox = parseRawTransform(xfrm);
+            if (!rawBox) return;
+
+            const box = {
+                x: rawBox.x * parentOffset.scaleX + parentOffset.x,
+                y: rawBox.y * parentOffset.scaleY + parentOffset.y,
+                w: rawBox.w * parentOffset.scaleX,
+                h: rawBox.h * parentOffset.scaleY
+            };
+
+            const theme = inheritance.theme;
+
+            // 1. Check for Table (a:tbl)
+            const tbl = getFirstByLocalName(frameNode, 'tbl');
+            if (tbl) {
+                stats.tables++;
+                const rows = getDirectChildrenByLocalName(tbl, 'tr');
+                if (rows.length === 0) return;
+
+                const tblGrid = getFirstDirectChildByLocalName(tbl, 'tblGrid');
+                const gridCols = getDirectChildrenByLocalName(tblGrid, 'gridCol');
+                const colWidths = gridCols.map(c => (parseInt(getAttr(c, 'w') || '0', 10) / EMU_PER_PIXEL) * parentOffset.scaleX);
+                const totalColW = colWidths.reduce((a, b) => a + b, 0) || box.w;
+                const firstRowCells = getDirectChildrenByLocalName(rows[0], 'tc');
+                const normColWidths = colWidths.length > 0
+                    ? colWidths.map(w => (w / totalColW) * box.w)
+                    : Array(Math.max(1, firstRowCells.length)).fill(box.w / Math.max(1, firstRowCells.length));
+
+                let currentY = box.y;
+
+                rows.forEach((tr, rIdx) => {
+                    const rowH = (parseInt(getAttr(tr, 'h') || '360000', 10) / EMU_PER_PIXEL) * parentOffset.scaleY;
+                    const cells = getDirectChildrenByLocalName(tr, 'tc');
+                    let currentX = box.x;
+
+                    cells.forEach((tc, cIdx) => {
+                        const gridSpan = parseInt(getAttr(tc, 'gridSpan') || '1', 10);
+                        let cellW = 0;
+                        for (let s = 0; s < gridSpan; s++) {
+                            cellW += normColWidths[cIdx + s] || 80;
+                        }
+
+                        if (getAttr(tc, 'hMerge') === '1' || getAttr(tc, 'vMerge') === '1') {
+                            currentX += cellW;
+                            return;
+                        }
+
+                        const tcPr = getFirstDirectChildByLocalName(tc, 'tcPr');
+                        const solidFill = getFirstDirectChildByLocalName(tcPr, 'solidFill');
+                        const fillCol = resolveColor(solidFill, theme.colors) ||
+                            (rIdx === 0 ? '#E2E8F0' : (rIdx % 2 === 0 ? '#F8FAFC' : '#FFFFFF'));
+
+                        ctx.fillStyle = fillCol;
+                        ctx.fillRect(currentX, currentY, cellW, rowH);
+
+                        ctx.strokeStyle = '#CBD5E1';
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(currentX, currentY, cellW, rowH);
+
+                        const txBody = getFirstDirectChildByLocalName(tc, 'txBody');
+                        if (txBody) {
+                            ctx.save();
+                            ctx.translate(currentX, currentY);
+                            renderTextBody(
+                                ctx,
+                                txBody,
+                                { x: 0, y: 0, w: cellW, h: rowH },
+                                theme.colors,
+                                { fontSizePx: 16, color: '#0F172A', bold: rIdx === 0, align: 'l', anchor: 'ctr', fontFamily: 'Inter, Arial, sans-serif' },
+                                inheritance.slideNumber
+                            );
+                            ctx.restore();
+                        }
+
+                        currentX += cellW;
+                    });
+
+                    currentY += rowH;
+                });
+                return;
+            }
+
+            // 2. Check for Chart or SmartArt Diagram text fallback so embedded data isn't lost
+            const graphicData = getFirstByLocalName(frameNode, 'graphicData');
+            const uri = graphicData ? (getAttr(graphicData, 'uri') || '') : '';
+            const relNode = getFirstByLocalName(graphicData, 'chart') || getFirstByLocalName(graphicData, 'relIds');
+            const relId = relNode ? (getAttr(relNode, 'id') || getAttr(relNode, 'dm')) : null;
+
+            if (relId && relsMap[relId]) {
+                const targetDoc = await getCachedXml(zip, relsMap[relId].target);
+                if (targetDoc) {
+                    const textNodes = getByLocalName(targetDoc, 't');
+                    const extractedStrings = textNodes
+                        .map(t => (t.textContent || '').trim())
+                        .filter(Boolean);
+
+                    if (extractedStrings.length > 0) {
+                        stats.shapes++;
+                        ctx.save();
+                        ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
+                        ctx.strokeStyle = '#CBD5E1';
+                        ctx.lineWidth = 1.5;
+                        ctx.fillRect(box.x, box.y, box.w, box.h);
+                        ctx.strokeRect(box.x, box.y, box.w, box.h);
+
+                        const label = uri.includes('chart') ? 'Chart Data' : 'SmartArt Diagram';
+                        ctx.fillStyle = '#4F46E5';
+                        ctx.font = 'bold 13px Inter, sans-serif';
+                        ctx.textBaseline = 'top';
+                        ctx.fillText(label, box.x + 14, box.y + 12);
+
+                        ctx.fillStyle = '#1E293B';
+                        ctx.font = '14px Inter, sans-serif';
+                        const summary = extractedStrings.slice(0, 18).join('  •  ');
+                        wrapSimpleText(ctx, summary, box.x + 14, box.y + 34, Math.max(40, box.w - 28), box.h - 44, 20);
+                        ctx.restore();
+                    }
+                }
+            }
+        }
+
+        function wrapSimpleText(ctx, text, x, y, maxWidth, maxHeight, lineHeight) {
+            const words = text.split(/\s+/);
+            let line = '';
+            let curY = y;
+            for (const word of words) {
+                const test = line ? `${line} ${word}` : word;
+                if (ctx.measureText(test).width > maxWidth && line) {
+                    if (curY + lineHeight > y + maxHeight) break;
+                    ctx.fillText(line, x, curY);
+                    line = word;
+                    curY += lineHeight;
+                } else {
+                    line = test;
+                }
+            }
+            if (line && curY + lineHeight <= y + maxHeight) {
+                ctx.fillText(line, x, curY);
+            }
+        }
+
+        // --- 5. Rich Text Engine (p:txBody) ---
+
+        function renderTextBody(ctx, txBody, box, themeColors, defaults, slideNumber) {
+            const bodyPr = getFirstDirectChildByLocalName(txBody, 'bodyPr');
+            const padLeft = bodyPr && getAttr(bodyPr, 'lIns') !== null ? parseInt(getAttr(bodyPr, 'lIns'), 10) / EMU_PER_PIXEL : 10;
+            const padRight = bodyPr && getAttr(bodyPr, 'rIns') !== null ? parseInt(getAttr(bodyPr, 'rIns'), 10) / EMU_PER_PIXEL : 10;
+            const padTop = bodyPr && getAttr(bodyPr, 'tIns') !== null ? parseInt(getAttr(bodyPr, 'tIns'), 10) / EMU_PER_PIXEL : 6;
+            const padBottom = bodyPr && getAttr(bodyPr, 'bIns') !== null ? parseInt(getAttr(bodyPr, 'bIns'), 10) / EMU_PER_PIXEL : 6;
+            const anchor = (bodyPr && getAttr(bodyPr, 'anchor')) || defaults.anchor || 't';
+
+            const normAutofit = getFirstByLocalName(bodyPr, 'normAutofit');
+            const fontScaleAttr = normAutofit && getAttr(normAutofit, 'fontScale')
+                ? parseInt(getAttr(normAutofit, 'fontScale'), 10) / 100000
+                : 1;
+
+            const maxTextWidth = Math.max(16, box.w - padLeft - padRight);
+            const availableHeight = Math.max(12, box.h - padTop - padBottom);
+            const paragraphs = getDirectChildrenByLocalName(txBody, 'p');
+
+            // Local lstStyle inside shape's txBody
+            const localLstStyle = getFirstDirectChildByLocalName(txBody, 'lstStyle');
+
+            function buildLines(scaleMultiplier) {
+                const lines = [];
+                let autoNumCounter = 1;
+
+                for (const p of paragraphs) {
+                    const pPr = getFirstDirectChildByLocalName(p, 'pPr');
+                    const lvl = pPr && getAttr(pPr, 'lvl') ? parseInt(getAttr(pPr, 'lvl'), 10) : 0;
+                    const lvlTag = `lvl${lvl + 1}pPr`;
+                    const localLvlPPr = getFirstByLocalName(localLstStyle, lvlTag);
+
+                    const algn = (pPr && getAttr(pPr, 'algn')) || (localLvlPPr && getAttr(localLvlPPr, 'algn')) || defaults.align || 'l';
+
+                    // Bullet detection
+                    const buNone = getFirstByLocalName(pPr, 'buNone');
+                    const buCharNode = getFirstByLocalName(pPr, 'buChar');
+                    const buAutoNum = getFirstByLocalName(pPr, 'buAutoNum');
+                    let bulletPrefix = '';
+                    if (!buNone) {
+                        if (buCharNode && getAttr(buCharNode, 'char')) {
+                            bulletPrefix = getAttr(buCharNode, 'char') + ' ';
+                        } else if (buAutoNum) {
+                            bulletPrefix = `${autoNumCounter++}. `;
+                        }
+                    }
+
+                    // Collect inline children (a:r, a:br, a:fld)
+                    const inlineNodes = Array.from(p.children).filter(
+                        ch => ch.localName === 'r' || ch.localName === 'br' || ch.localName === 'fld'
+                    );
+
+                    const lvlDefRPr = getFirstByLocalName(localLvlPPr, 'defRPr');
+                    const pDefRPr = getFirstByLocalName(pPr, 'defRPr');
+                    const endParaRPr = getFirstDirectChildByLocalName(p, 'endParaRPr');
+
+                    if (inlineNodes.length === 0) {
+                        const emptySzRaw = (endParaRPr && getAttr(endParaRPr, 'sz')) || (pDefRPr && getAttr(pDefRPr, 'sz'));
+                        const emptyPx = emptySzRaw
+                            ? Math.round((parseInt(emptySzRaw, 10) / 100) * 1.333 * scaleMultiplier)
+                            : Math.round(defaults.fontSizePx * scaleMultiplier);
+                        lines.push({ tokens: [], align: algn, width: 0, lineHeight: emptyPx * 1.25 });
+                        continue;
+                    }
+
+                    const tokens = [];
+                    let isFirstTextInPara = true;
+
+                    for (const child of inlineNodes) {
+                        if (child.localName === 'br') {
+                            tokens.push({ isBreak: true });
+                            continue;
+                        }
+
+                        const rPr = getFirstDirectChildByLocalName(child, 'rPr');
+                        const tNode = getFirstDirectChildByLocalName(child, 't');
+                        if (!tNode) continue;
+
+                        let text = tNode.textContent || '';
+                        if (child.localName === 'fld' && getAttr(child, 'type') === 'slidenum') {
+                            text = String(slideNumber);
+                        }
+
+                        if (isFirstTextInPara && bulletPrefix && text.trim().length > 0) {
+                            text = bulletPrefix + text;
+                            isFirstTextInPara = false;
+                        } else if (text.trim().length > 0) {
+                            isFirstTextInPara = false;
+                        }
+
+                        // Resolve Font Size cascade: rPr -> pPr/defRPr -> lstStyle/lvlpPr/defRPr -> inherited defaults
+                        const szRaw = (rPr && getAttr(rPr, 'sz'))
+                            || (pDefRPr && getAttr(pDefRPr, 'sz'))
+                            || (lvlDefRPr && getAttr(lvlDefRPr, 'sz'));
+                        const basePx = szRaw ? (parseInt(szRaw, 10) / 100) * 1.333 : defaults.fontSizePx;
+                        const fontSizePx = Math.max(8, Math.round(basePx * scaleMultiplier));
+
+                        const isBold = (rPr && getAttr(rPr, 'b') === '1') || (!rPr && defaults.bold);
+                        const isItalic = rPr && getAttr(rPr, 'i') === '1';
+                        const isUnderline = rPr && getAttr(rPr, 'u') && getAttr(rPr, 'u') !== 'none';
+
+                        const latin = getFirstByLocalName(rPr, 'latin') || getFirstByLocalName(lvlDefRPr, 'latin');
+                        let fontFamily = latin ? getAttr(latin, 'typeface') : defaults.fontFamily;
+                        if (!fontFamily || fontFamily.startsWith('+')) {
+                            fontFamily = 'Inter, Arial, sans-serif';
+                        }
+
+                        // Resolve Color cascade: rPr -> pDefRPr -> lvlDefRPr -> inherited defaults -> #1E293B
+                        const solidFill = getFirstDirectChildByLocalName(rPr, 'solidFill')
+                            || getFirstDirectChildByLocalName(pDefRPr, 'solidFill')
+                            || getFirstDirectChildByLocalName(lvlDefRPr, 'solidFill');
+                        const color = resolveColor(solidFill, themeColors) || defaults.color || '#1E293B';
+
+                        const fontString = `${isItalic ? 'italic ' : ''}${isBold ? 'bold ' : ''}${fontSizePx}px "${fontFamily}", sans-serif`;
+
+                        const words = text.split(/(\s+)/);
+                        for (const word of words) {
+                            if (word.length > 0) {
+                                tokens.push({ word, fontString, fontSizePx, color, isUnderline });
+                            }
+                        }
+                    }
+
+                    // Wrap tokens into lines
+                    let currentLine = [];
+                    let currentWidth = 0;
+                    let maxFontInLine = Math.round(defaults.fontSizePx * scaleMultiplier);
+
+                    for (const token of tokens) {
+                        if (token.isBreak) {
+                            lines.push({
+                                tokens: currentLine,
+                                align: algn,
+                                width: currentWidth,
+                                lineHeight: maxFontInLine * 1.25
+                            });
+                            currentLine = [];
+                            currentWidth = 0;
+                            continue;
+                        }
+
+                        ctx.font = token.fontString;
+                        const wordWidth = ctx.measureText(token.word).width;
+
+                        if (currentLine.length > 0 && currentWidth + wordWidth > maxTextWidth && token.word.trim() !== '') {
+                            lines.push({
+                                tokens: currentLine,
+                                align: algn,
+                                width: currentWidth,
+                                lineHeight: maxFontInLine * 1.25
+                            });
+                            currentLine = [];
+                            currentWidth = 0;
+                            maxFontInLine = token.fontSizePx;
+                        }
+
+                        if (currentLine.length === 0 && token.word.trim() === '') {
+                            continue;
+                        }
+
+                        currentLine.push({ ...token, width: wordWidth });
+                        currentWidth += wordWidth;
+                        maxFontInLine = Math.max(maxFontInLine, token.fontSizePx);
+                    }
+
+                    if (currentLine.length > 0) {
+                        lines.push({
+                            tokens: currentLine,
+                            align: algn,
+                            width: currentWidth,
+                            lineHeight: maxFontInLine * 1.25
+                        });
+                    }
+                }
+
+                return lines;
+            }
+
+            let effectiveScale = fontScaleAttr;
+            let layoutLines = buildLines(effectiveScale);
+            let totalTextHeight = layoutLines.reduce((sum, l) => sum + l.lineHeight, 0);
+
+            // Auto-shrink slightly if text overflows bounding box height
+            if (totalTextHeight > availableHeight * 1.05 && totalTextHeight > 0) {
+                const shrinkRatio = Math.max(0.65, availableHeight / totalTextHeight);
+                effectiveScale *= shrinkRatio;
+                layoutLines = buildLines(effectiveScale);
+                totalTextHeight = layoutLines.reduce((sum, l) => sum + l.lineHeight, 0);
+            }
+
+            let cursorY = padTop;
+            if (anchor === 'ctr') {
+                cursorY = padTop + Math.max(0, (availableHeight - totalTextHeight) / 2);
+            } else if (anchor === 'b') {
+                cursorY = padTop + Math.max(0, availableHeight - totalTextHeight);
+            }
+
+            ctx.textBaseline = 'top';
+
+            for (const line of layoutLines) {
+                let cursorX = padLeft;
+                if (line.align === 'ctr') {
+                    cursorX = padLeft + Math.max(0, (maxTextWidth - line.width) / 2);
+                } else if (line.align === 'r') {
+                    cursorX = padLeft + Math.max(0, maxTextWidth - line.width);
+                }
+
+                for (const token of line.tokens) {
+                    ctx.font = token.fontString;
+                    ctx.fillStyle = token.color;
+                    ctx.fillText(token.word, cursorX, cursorY);
+
+                    if (token.isUnderline) {
+                        ctx.fillRect(cursorX, cursorY + token.fontSizePx + 1, token.width, 1.5);
+                    }
+
+                    cursorX += token.width;
+                }
+
+                cursorY += line.lineHeight;
+            }
+        }
+
+        // --- 6. Gallery Preview & Diagnostics ---
+
+        function appendSlidePreviewCard(canvas, slideNumber, stats) {
+            const card = document.createElement('div');
+            card.className = 'bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-lg hover:border-slate-700 transition-all group flex flex-col';
+
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+            const badgeSummary = `${stats.shapes} shape${stats.shapes === 1 ? '' : 's'} • ${stats.images} img${stats.tables ? ` • ${stats.tables} tbl` : ''}`;
+
+            card.innerHTML = `
+                <div class="relative bg-slate-950 aspect-video overflow-hidden border-b border-slate-800 cursor-pointer" data-slide="${slideNumber}">
+                    <img src="${dataUrl}" alt="Slide ${slideNumber}" class="w-full h-full object-contain bg-white transition-transform duration-300 group-hover:scale-[1.01]">
+                    <div class="absolute inset-0 bg-slate-950/0 group-hover:bg-slate-950/25 transition-colors flex items-center justify-center">
+                        <span class="opacity-0 group-hover:opacity-100 bg-slate-900/95 text-white border border-slate-700 text-xs font-semibold px-3 py-1.5 rounded-full shadow-lg flex items-center transition-opacity">
+                            <i data-lucide="maximize-2" class="w-3.5 h-3.5 mr-1.5 text-indigo-400"></i> Inspect Slide
+                        </span>
+                    </div>
+                </div>
+                <div class="px-4 py-3 flex items-center justify-between bg-slate-900">
+                    <div class="flex items-center space-x-2">
+                        <span class="text-xs font-semibold text-white">Slide ${slideNumber}</span>
+                        <span class="text-[11px] font-medium text-slate-400 bg-slate-800 px-2 py-0.5 rounded-md">${badgeSummary}</span>
+                    </div>
+                    <span class="text-[11px] font-mono text-slate-500">${canvas.width}&times;${canvas.height}</span>
+                </div>
+            `;
+
+            card.querySelector('[data-slide]').addEventListener('click', () => {
+                modalSlideTitle.textContent = `Slide ${slideNumber} of ${state.slides.length}`;
+                modalSlideStats.textContent = badgeSummary;
+                modalSlideImage.src = canvas.toDataURL('image/png');
+                slideModal.classList.remove('hidden');
+            });
+
+            slidesGrid.appendChild(card);
+            lucide.createIcons();
+        }
+
+        // --- Multi-Page PDF Generation via jsPDF ---
+
+        async function generatePDF() {
+            if (state.slides.length === 0) return;
+
+            exportPdfBtn.disabled = true;
+            exportPdfMainBtn.disabled = true;
+
+            try {
+                showStatus('loading', 'Generating Multi-Page PDF...', 'Compiling rendered slides into PDF document', 20);
+                await new Promise(r => setTimeout(r, 50));
+
+                const { jsPDF } = window.jspdf;
+                const firstSlide = state.slides[0];
+                const isLandscape = firstSlide.widthPx >= firstSlide.heightPx;
+
+                const ptWidth = firstSlide.widthPx * 0.75;
+                const ptHeight = firstSlide.heightPx * 0.75;
+
+                const pdf = new jsPDF({
+                    orientation: isLandscape ? 'landscape' : 'portrait',
+                    unit: 'pt',
+                    format: [ptWidth, ptHeight],
+                    compress: true
+                });
+
+                for (let i = 0; i < state.slides.length; i++) {
+                    const slide = state.slides[i];
+                    const progress = 25 + Math.round(((i + 1) / state.slides.length) * 70);
+                    showStatus('loading', `Adding Slide ${i + 1} of ${state.slides.length} to PDF...`, 'Encoding high-resolution canvas frame', progress);
+
+                    if (i > 0) {
+                        pdf.addPage([ptWidth, ptHeight], isLandscape ? 'landscape' : 'portrait');
+                    }
+
+                    const imgData = slide.canvas.toDataURL('image/jpeg', 0.95);
+                    pdf.addImage(imgData, 'JPEG', 0, 0, ptWidth, ptHeight, `slide_${i + 1}`, 'FAST');
+
+                    await new Promise(r => setTimeout(r, 15));
+                }
+
+                const baseName = state.file ? state.file.name.replace(/\.pptx$/i, '') : 'presentation';
+                pdf.save(`${baseName}.pdf`);
+
+                showStatus('success', 'PDF Downloaded!', `Saved "${baseName}.pdf" (${state.slides.length} pages) directly to your device.`);
+            } catch (err) {
+                console.error(err);
+                showStatus('error', 'PDF Export Failed', err.message || 'Could not generate the PDF file.');
+            } finally {
+                exportPdfBtn.disabled = false;
+                exportPdfMainBtn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
